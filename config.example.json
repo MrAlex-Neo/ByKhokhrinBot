@@ -1,0 +1,4 @@
+{
+  "telegramToken": "токен от BotFather",
+  "daToken": "токен из ссылки виджета DonationAlerts, параметр token"
+}
