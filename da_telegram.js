@@ -1,7 +1,8 @@
 ///Токены
 const  { telegramToken, daToken } = require("./config.json");
-//Event Id
-let eventId = null;
+//Последнее событие: отсекаем только мгновенный повтор одного и того же id
+let lastEventId = null;
+let lastEventAt = 0;
 
 ///TELEGRAM
 const { Telegraf } = require('telegraf');
@@ -16,12 +17,12 @@ console.log("Telegram bot started"));
 bot.hears('/id', (ctx) => ctx.reply(`Ваш id: ${ctx.message.from.id}`));
 
 //--Адресат
-const channel = ""; //id-пользователя || идентификатор канала/чата
+const channel = "672954965"; //id-пользователя || идентификатор канала/чата
 const threadId = ""; //id ветки/топика/трэда для супергрупп
 
 ///SOCKET DA
 const socket = require('socket.io-client')
-.connect("wss://socket.donationalerts.ru:443", { transports: ["websocket"] },
+.connect("wss://socket11.donationalerts.com:443", { transports: ["websocket"] },
 {reconnection: true,
                     reconnectionDelay: 1000,
                     reconnectionDelayMax: 5000,
@@ -49,18 +50,41 @@ socket.on('disconnect', () => {
 
 ///Отлов событий
 socket.on('donation', function(msg){
-    
-let event = JSON.parse(msg);
-//console.log(event)
+
+let event;
+try {
+    event = JSON.parse(msg);
+} catch (err) {
+    console.error('Donation parse error:', err.message);
+    return;
+}
 
 //--DONATION
-if (event.alert_type === '1' || event.alert_type === 1) { 
-    if (eventId === event.id) {return} //противодействие глюку с двойной отправкой события (глюк, который рандомно случается)
+if (event.alert_type === '1' || event.alert_type === 1) {
+    const now = Date.now();
+    if (lastEventId === event.id && now - lastEventAt < 3000) {return}
     if (event.username === null){ event.username = 'Аноним'}
-    eventId = event.id
-console.log(`${event.username} донатит ${event.amount_formatted} ${event.currency} и говорит: "${event.message}"`);
-bot.telegram.sendMessage(channel, `${event.username} донатит ${event.amount_formatted} ${event.currency} и говорит: "${event.message}"`);
+    lastEventId = event.id;
+    lastEventAt = now;
+    const esc = (value) => String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    const currency = event.currency === "RUB" ? "₽" : esc(event.currency);
+    const lines = [
+        "💸 <b>Новый донат</b>",
+        `Имя: <b>${esc(event.username)}</b>`,
+        `Сумма: <b>${esc(event.amount_formatted)} ${currency}</b>`
+    ];
+    if (event.message && String(event.message).trim()) {
+        lines.push(`<blockquote>${esc(event.message)}</blockquote>`);
+    }
+    const text = lines.join("\n");
+    console.log(text.replace(/<[^>]+>/g, ""));
+    bot.telegram.sendMessage(channel, text, { parse_mode: "HTML" }).catch((err) => {
+        console.error('Telegram send error:', err.message);
+    });
 //Для супер-групп с указанием id ветки/топика
-//bot.telegram.sendMessage(channel, `${event.username} донатит ${event.amount_formatted} ${event.currency} и говорит: "${event.message}"`, {message_thread_id: threadId});
+//bot.telegram.sendMessage(channel, text, { parse_mode: "HTML", message_thread_id: threadId });
     }
 });

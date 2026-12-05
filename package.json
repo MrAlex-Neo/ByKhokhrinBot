@@ -1,0 +1,8 @@
+{
+  "name": "donationalerts-to-telegram",
+  "private": true,
+  "dependencies": {
+    "socket.io-client": "2.5.0",
+    "telegraf": "^4.16.3"
+  }
+}
