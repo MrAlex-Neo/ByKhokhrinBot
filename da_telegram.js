@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { Telegraf, Markup, Input } = require("telegraf");
+const { Telegraf, Input } = require("telegraf");
 const { renderDonationCard } = require("./donation-card");
 
 const DEDUP_MS = 15 * 60 * 1000;
@@ -104,7 +104,18 @@ function formatDonationTime(event) {
     const match = String(raw).trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
     if (!match) return String(raw).trim();
     const [, year, month, day, hour, minute] = match;
-    return `${day}.${month}.${year}, ${hour}:${minute}`;
+    const utc = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute)));
+    const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: STATUS_TIME_ZONE,
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+    }).formatToParts(utc);
+    const pick = (type) => parts.find((part) => part.type === type).value;
+    return `${pick("day")}.${pick("month")}.${pick("year")}, ${pick("hour")}:${pick("minute")}`;
 }
 
 function donationAmount(event) {
@@ -319,9 +330,6 @@ function main() {
             { command: "status", description: "Состояние DonationAlerts" },
         ]).catch((err) => {
             console.error(`Telegram commands error: ${errorText(err)}`);
-        });
-        bot.telegram.sendMessage(channel, "Кнопка баланса убрана.", Markup.removeKeyboard()).catch((err) => {
-            console.error(`Telegram keyboard error: ${errorText(err)}`);
         });
     }).catch((err) => {
         if (stopping) return;
