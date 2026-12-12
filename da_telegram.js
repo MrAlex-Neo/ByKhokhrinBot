@@ -33,7 +33,26 @@ function loadConfig(configPath) {
         telegramToken: requiredSecret(config.telegramToken, "telegramToken"),
         daToken: requiredSecret(config.daToken, "daToken"),
         channel: requiredChannel(config.channel),
+        logo: resolveLogo(config.logo, path.dirname(configPath)),
     };
+}
+
+function optionalLogo(value) {
+    if (value == null || value === "") return null;
+    if (typeof value !== "string" || !value.trim()) {
+        throw new Error("В config.json поле logo должно быть путём к файлу картинки.");
+    }
+    return value.trim();
+}
+
+function resolveLogo(value, baseDir) {
+    const logo = optionalLogo(value);
+    const raw = logo || path.join("assets", "bykhokhrin-logo.png");
+    const resolved = path.resolve(baseDir, raw);
+    if (!fs.existsSync(resolved)) {
+        throw new Error(`Не найден файл логотипа: ${raw}`);
+    }
+    return resolved;
 }
 
 function requiredSecret(value, key) {
@@ -179,7 +198,7 @@ function main() {
         process.exit(1);
     }
 
-    const { telegramToken, daToken, channel } = config;
+    const { telegramToken, daToken, channel, logo } = config;
     const dedup = createDedup(DEDUP_MS);
     const bot = new Telegraf(telegramToken);
     let socketConnected = false;
@@ -227,6 +246,7 @@ function main() {
                 name: donationUsername(event),
                 message: event.message,
                 time: formatDonationTime(event),
+                logo,
             });
             if (await sendPhoto(image, formatDonationCaption(event))) return true;
         } catch (err) {

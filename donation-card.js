@@ -26,6 +26,7 @@ const COLOR = {
 
 let fontsReady = false;
 let preparedLogo = null;
+let preparedLogoPath = null;
 
 function backdropStrength(red, green, blue) {
     if (red + green + blue < 300) return 0;
@@ -34,21 +35,31 @@ function backdropStrength(red, green, blue) {
     return Math.min(1, (warmth - 10) / 26);
 }
 
-async function getLogo() {
-    if (preparedLogo) return preparedLogo;
-    const image = await loadImage(LOGO_PATH);
+function imageHasTransparency(data) {
+    for (let i = 3; i < data.length; i += 4) {
+        if (data[i] < 250) return true;
+    }
+    return false;
+}
+
+async function getLogo(logoPath = LOGO_PATH) {
+    if (preparedLogo && preparedLogoPath === logoPath) return preparedLogo;
+    const image = await loadImage(logoPath);
     const source = createCanvas(image.width, image.height);
     const sourceCtx = source.getContext("2d");
     sourceCtx.drawImage(image, 0, 0);
     const pixels = sourceCtx.getImageData(0, 0, image.width, image.height);
     const data = pixels.data;
+    const keepBackdrop = imageHasTransparency(data);
     let minX = image.width;
     let minY = image.height;
     let maxX = 0;
     let maxY = 0;
     for (let i = 0; i < data.length; i += 4) {
-        const strength = backdropStrength(data[i], data[i + 1], data[i + 2]);
-        data[i + 3] = Math.round(data[i + 3] * (1 - strength));
+        if (!keepBackdrop) {
+            const strength = backdropStrength(data[i], data[i + 1], data[i + 2]);
+            data[i + 3] = Math.round(data[i + 3] * (1 - strength));
+        }
         if (data[i + 3] < 16) continue;
         const pixel = i / 4;
         const x = pixel % image.width;
@@ -58,12 +69,16 @@ async function getLogo() {
         if (x > maxX) maxX = x;
         if (y > maxY) maxY = y;
     }
+    if (maxX < minX || maxY < minY) {
+        throw new Error("В файле логотипа не осталось видимых пикселей. Нужен знак на прозрачном или светлом фоне.");
+    }
     sourceCtx.putImageData(pixels, 0, 0);
     const width = Math.max(1, maxX - minX + 1);
     const height = Math.max(1, maxY - minY + 1);
     const trimmed = createCanvas(width, height);
     trimmed.getContext("2d").drawImage(source, minX, minY, width, height, 0, 0, width, height);
     preparedLogo = trimmed;
+    preparedLogoPath = logoPath;
     return trimmed;
 }
 
@@ -191,9 +206,9 @@ function paintPaper(ctx, width, height) {
     ctx.fillRect(0, 0, width, height);
 }
 
-async function renderDonationCard({ amount, name, message, time }) {
+async function renderDonationCard({ amount, name, message, time, logo: logoPath }) {
     ensureFonts();
-    const logo = await getLogo();
+    const logo = await getLogo(logoPath || LOGO_PATH);
     const logoWidth = Math.round(LOGO_HEIGHT * (logo.width / logo.height));
     const probe = createCanvas(32, 32).getContext("2d");
     probe.textBaseline = "alphabetic";

@@ -1,5 +1,6 @@
 {
   "telegramToken": "токен от BotFather",
   "daToken": "токен из ссылки виджета DonationAlerts, параметр token",
-  "channel": "672954965"
+  "channel": "id чата",
+  "logo": "assets/bykhokhrin-logo.png"
 }
