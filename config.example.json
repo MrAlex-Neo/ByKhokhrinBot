@@ -1,4 +1,5 @@
 {
   "telegramToken": "токен от BotFather",
-  "daToken": "токен из ссылки виджета DonationAlerts, параметр token"
+  "daToken": "токен из ссылки виджета DonationAlerts, параметр token",
+  "channel": "672954965"
 }
