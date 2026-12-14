@@ -5,6 +5,8 @@ const { renderDonationCard } = require("./donation-card");
 
 const DEDUP_MS = 15 * 60 * 1000;
 const SEND_RETRY_DELAY_MS = 2000;
+const QUICK_RECONNECT_ATTEMPTS = 5;
+const OUTAGE_RETRY_MS = 30 * 60 * 1000;
 const STATUS_TIME_ZONE = "Asia/Yekaterinburg";
 const PLACEHOLDERS = new Set([
     "токен от BotFather",
@@ -224,7 +226,7 @@ function main() {
         reconnection: true,
         reconnectionDelay: 1000,
         reconnectionDelayMax: 5000,
-        reconnectionAttempts: Infinity,
+        reconnectionAttempts: QUICK_RECONNECT_ATTEMPTS,
     });
 
     async function sendPhoto(buffer, caption) {
@@ -279,9 +281,38 @@ function main() {
         }
     }
 
+    let outageNotified = false;
+    let outageRetryTimer = null;
+
+    function notifyOwner(text) {
+        bot.telegram.sendMessage(channel, text).catch((err) => {
+            console.error(`Telegram outage notice error: ${errorText(err)}`);
+        });
+    }
+
+    function clearOutageRetry() {
+        if (!outageRetryTimer) return;
+        clearInterval(outageRetryTimer);
+        outageRetryTimer = null;
+    }
+
+    function scheduleOutageRetry() {
+        if (outageRetryTimer || stopping) return;
+        outageRetryTimer = setInterval(() => {
+            if (stopping || socketConnected) return;
+            console.log("Donation Alerts retry in 30 minutes elapsed");
+            socket.connect();
+        }, OUTAGE_RETRY_MS);
+    }
+
     socket.on("connect", () => {
         socketConnected = true;
+        clearOutageRetry();
         console.log("Connected to Donation Alerts");
+        if (outageNotified) {
+            outageNotified = false;
+            notifyOwner("DonationAlerts снова на связи.");
+        }
         socket.emit("add-user", {
             token: daToken,
             type: "minor",
@@ -302,6 +333,15 @@ function main() {
 
     socket.on("reconnect", (attempt) => {
         console.log(`Donation Alerts reconnected (attempt ${attempt})`);
+    });
+
+    socket.on("reconnect_failed", () => {
+        if (stopping) return;
+        console.error("Donation Alerts reconnect failed");
+        scheduleOutageRetry();
+        if (outageNotified) return;
+        outageNotified = true;
+        notifyOwner("Нет соединения с DonationAlerts. Следующая попытка через 30 минут.");
     });
 
     socket.on("donation", (msg) => {
@@ -330,6 +370,7 @@ function main() {
     function shutdown(signal) {
         if (stopping) return;
         stopping = true;
+        clearOutageRetry();
         console.log(`Stopping (${signal})`);
         socket.close();
         try {
