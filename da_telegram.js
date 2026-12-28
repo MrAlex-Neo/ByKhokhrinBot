@@ -8,6 +8,7 @@ const SEND_RETRY_DELAY_MS = 2000;
 const QUICK_RECONNECT_ATTEMPTS = 5;
 const OUTAGE_RETRY_MS = 30 * 60 * 1000;
 const STATUS_TIME_ZONE = "Asia/Yekaterinburg";
+const DONATION_ALERTS_URL = "https://www.donationalerts.com";
 const PLACEHOLDERS = new Set([
     "токен от BotFather",
     "токен из ссылки виджета DonationAlerts, параметр token",
@@ -180,6 +181,14 @@ function delay(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function donationAlertsButton() {
+    return {
+        reply_markup: {
+            inline_keyboard: [[{ text: "DonationAlerts", url: DONATION_ALERTS_URL }]],
+        },
+    };
+}
+
 function formatStatusTime(date) {
     return new Intl.DateTimeFormat("ru-RU", {
         timeZone: STATUS_TIME_ZONE,
@@ -218,7 +227,15 @@ function main() {
             ? "DonationAlerts на связи"
             : "Нет соединения с DonationAlerts";
         const donationLine = lastDonationAt ? formatStatusTime(lastDonationAt) : "ещё не было";
-        return ctx.reply(`${socketLine}\nПоследний донат: ${donationLine}`);
+        return ctx.reply(`${socketLine}\nПоследний донат: ${donationLine}`, donationAlertsButton());
+    });
+
+    bot.hears("Баланс", async (ctx) => {
+        if (String(ctx.chat?.id) !== channel) return;
+        await ctx.reply("Старая кнопка убрана.", {
+            reply_markup: { remove_keyboard: true },
+        });
+        return ctx.reply("Сайт DonationAlerts:", donationAlertsButton());
     });
 
     const socket = require("socket.io-client").connect("wss://socket11.donationalerts.com:443", {
