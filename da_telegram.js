@@ -189,6 +189,15 @@ function donationAlertsButton() {
     };
 }
 
+function donationAlertsKeyboard() {
+    return {
+        reply_markup: {
+            keyboard: [[{ text: "DonationAlerts" }]],
+            resize_keyboard: true,
+        },
+    };
+}
+
 function formatStatusTime(date) {
     return new Intl.DateTimeFormat("ru-RU", {
         timeZone: STATUS_TIME_ZONE,
@@ -227,14 +236,14 @@ function main() {
             ? "DonationAlerts на связи"
             : "Нет соединения с DonationAlerts";
         const donationLine = lastDonationAt ? formatStatusTime(lastDonationAt) : "ещё не было";
-        return ctx.reply(`${socketLine}\nПоследний донат: ${donationLine}`, donationAlertsButton());
+        return ctx.reply(`${socketLine}\nПоследний донат: ${donationLine}`, donationAlertsKeyboard());
     });
 
-    bot.hears("Баланс", async (ctx) => {
+    bot.hears(["DonationAlerts", "Баланс"], async (ctx) => {
         if (String(ctx.chat?.id) !== channel) return;
-        await ctx.reply("Старая кнопка убрана.", {
-            reply_markup: { remove_keyboard: true },
-        });
+        if (ctx.message?.text === "Баланс") {
+            await ctx.reply("Кнопка обновлена.", donationAlertsKeyboard());
+        }
         return ctx.reply("Сайт DonationAlerts:", donationAlertsButton());
     });
 
